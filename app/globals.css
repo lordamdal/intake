@@ -1,26 +1,101 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  /* Neutrals */
+  --color-paper: #FAF7F2;
+  --color-paper-tint: #F4F0E8;
+  --color-surface: #FFFFFF;
+  --color-ink: #1F1D1A;
+  --color-ink-soft: #4A4641;
+  --color-ink-muted: #807A72;
+  --color-ink-faint: #B8B2A8;
+  --color-line: rgb(31 29 26 / 0.08);
+  --color-line-strong: rgb(31 29 26 / 0.16);
+
+  /* Brand */
+  --color-brand: #1F5F58;
+  --color-brand-soft: #E6F0EE;
+  --color-brand-deep: #143F3A;
+
+  /* Severity ramp */
+  --color-sev-1: #C8DDB8;
+  --color-sev-2: #E8D89A;
+  --color-sev-3: #E8B473;
+  --color-sev-4: #D88463;
+  --color-sev-5: #B8463E;
+
+  /* Semantic */
+  --color-success: #2E7D5C;
+  --color-success-soft: #E4F0EA;
+  --color-warning: #B8761A;
+  --color-warning-soft: #F7EBD4;
+  --color-danger: #B8463E;
+  --color-danger-soft: #F7E0DC;
+
+  /* Typography */
+  --font-display: var(--font-fraunces), Georgia, serif;
+  --font-sans: var(--font-inter-tight), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), monospace;
+
+  /* Radii */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  /* Motion */
+  --ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 150ms;
+  --duration-med: 300ms;
+  --duration-slow: 600ms;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  color-scheme: light only;
+  background: var(--color-paper);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* Scrollbar utilities */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Responsive: below 900px stack chat → canvas → protocol vertically */
+@media (max-width: 900px) {
+  .split-frame {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .split-frame > * {
+    width: 100% !important;
+    border-right: none !important;
+    border-bottom: 1px solid var(--color-line);
+    height: auto;
+    min-height: 320px;
+    flex-shrink: 0;
+  }
+}
+
+/* Reduced motion: disable all animations globally */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node -e \"console.log\\(process.arch, process.platform\\)\")",
+      "Bash(npm install *)",
+      "Bash(npm run *)",
+      "Bash(vercel whoami *)",
+      "Bash(curl *)"
+    ]
+  }
+}

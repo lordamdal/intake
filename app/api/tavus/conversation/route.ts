@@ -9,14 +9,23 @@ export async function POST(req: Request) {
 
   let context =
     'You are an intake receptionist named Aria for an urgent care + vet clinic. Greet the user warmly, ask if the visit is for them or a pet, then ask about symptoms. Keep replies under 2 sentences.';
+  let probe = false;
 
   try {
     const body = await req.json().catch(() => null);
     if (body && typeof body.context === 'string' && body.context.trim().length > 0) {
       context = body.context;
     }
+    if (body && body.probe === true) {
+      probe = true;
+    }
   } catch {
     // ignore — body is optional
+  }
+
+  // Probe mode: just confirm Tavus is configured without burning a conversation.
+  if (probe) {
+    return Response.json({ ready: true, mock: false, conversationUrl: null });
   }
 
   try {
@@ -31,6 +40,9 @@ export async function POST(req: Request) {
         persona_id: personaId,
         conversation_name: 'Intake demo',
         conversational_context: context,
+        properties: {
+          enable_closed_captions: true,
+        },
       }),
     });
 

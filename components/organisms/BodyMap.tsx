@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Tier } from '@/lib/a2ui/tiers';
 import { BodyMapHumanAdult } from '@/lib/svg/bodymap-human-adult';
@@ -10,6 +11,7 @@ import { BodyMapDog } from '@/lib/svg/bodymap-dog';
 import { BodyMapCat } from '@/lib/svg/bodymap-cat';
 import { BodyMapBird } from '@/lib/svg/bodymap-bird';
 import { BodyMapReptile } from '@/lib/svg/bodymap-reptile';
+import { useDemoStore } from '@/lib/demo/store';
 import { cn } from '@/lib/utils';
 
 export const BODYMAP_TIER = Tier.OpenEnded;
@@ -31,6 +33,7 @@ export interface BodyMapProps {
   morphing?: boolean;
   narrator?: 'self' | 'parent' | 'owner';
   patientName?: string;
+  interactive?: boolean;
   className?: string;
 }
 
@@ -78,8 +81,20 @@ function BodySvg({
   }
 }
 
-export function BodyMap({ species, marked = [], onMark, morphing, narrator, patientName, className }: BodyMapProps) {
+export function BodyMap({ species, marked = [], onMark, morphing, narrator, patientName, interactive, className }: BodyMapProps) {
   const prefersReducedMotion = useReducedMotion();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const addBodyMark = useDemoStore((s) => s.addBodyMark);
+
+  const handleSurfaceClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!interactive && !onMark) return;
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    if (onMark) onMark({ x, y });
+    if (interactive) addBodyMark({ x, y, severity: 3 });
+  };
 
   const showShimmer = morphing && !prefersReducedMotion;
 
@@ -90,9 +105,15 @@ export function BodyMap({ species, marked = [], onMark, morphing, narrator, pati
         : `Describing symptoms for ${patientName ?? 'pet'}`
       : null;
 
+  const clickable = interactive || !!onMark;
+
   return (
     <div className={cn('flex flex-col items-center gap-3', className)}>
-      <div className="relative w-full max-w-xs">
+      <div
+        ref={containerRef}
+        onClick={handleSurfaceClick}
+        className={cn('relative w-full max-w-xs select-none', clickable && 'cursor-crosshair')}
+      >
         {/* Body map with morph animation */}
         <AnimatePresence mode="wait">
           <motion.div
@@ -104,12 +125,11 @@ export function BodyMap({ species, marked = [], onMark, morphing, narrator, pati
               duration: prefersReducedMotion ? 0 : 0.6,
               ease: [0.16, 1, 0.3, 1],
             }}
-            className="relative"
+            className="relative pointer-events-none"
           >
             <BodySvg
               species={species}
-              onMark={onMark}
-              className={cn('w-full', onMark && 'cursor-crosshair')}
+              className={cn('w-full', clickable && 'cursor-crosshair')}
             />
 
             {/* Marked points overlay */}
@@ -151,6 +171,11 @@ export function BodyMap({ species, marked = [], onMark, morphing, narrator, pati
         <span className="text-xs font-medium text-[var(--color-ink-faint)] uppercase tracking-wider">
           {SPECIES_LABELS[species]}
         </span>
+        {clickable && (
+          <span className="text-[10px] text-[var(--color-brand)] uppercase tracking-wider">
+            · tap where it hurts
+          </span>
+        )}
       </div>
 
       {/* Narrator label */}

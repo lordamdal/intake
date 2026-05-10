@@ -13,7 +13,7 @@ interface AgentResponse {
   toolCalls: ToolCall[];
 }
 
-// ─── Tool schemas mirroring lib/a2ui/schema.ts ─────────────────────────────────
+// ─── Tool schemas ──────────────────────────────────────────────────────────────
 const TOOL_DECLARATIONS = [
   {
     name: 'set_patient',
@@ -25,7 +25,8 @@ const TOOL_DECLARATIONS = [
         mode: {
           type: 'string',
           enum: ['identity-prompt', 'self', 'narrator'],
-          description: 'identity-prompt = ask, self = patient is themselves, narrator = third party (parent/owner) speaking for patient.',
+          description:
+            'identity-prompt = ask, self = patient is themselves, narrator = third party (parent/owner) speaking for patient.',
         },
         patient: {
           type: 'object',
@@ -52,7 +53,7 @@ const TOOL_DECLARATIONS = [
   {
     name: 'mark_symptoms',
     description:
-      'Render a body map and symptom chips. Use after the patient describes location and symptoms.',
+      'Show a body map and a list of relevant symptom chips so the patient can tap where it hurts and confirm symptoms. Use this as soon as the patient mentions ANY pain, injury, or body location.',
     parameters: {
       type: 'object',
       properties: {
@@ -66,6 +67,7 @@ const TOOL_DECLARATIONS = [
         narrator: { type: 'string', enum: ['self', 'parent', 'owner'] },
         marked: {
           type: 'array',
+          description: 'Optional pre-marked points based on what the patient described. Patient can add more by tapping.',
           items: {
             type: 'object',
             properties: {
@@ -84,20 +86,39 @@ const TOOL_DECLARATIONS = [
             'avian-general', 'reptile-general',
           ],
         },
-        selected: { type: 'array', items: { type: 'string' } },
+        selected: {
+          type: 'array',
+          description: 'Pre-selected symptoms based on what the patient already said. Patient can edit.',
+          items: { type: 'string' },
+        },
       },
       required: ['species', 'vocabulary'],
     },
   },
   {
+    name: 'request_photos',
+    description:
+      'Show a photo upload widget so the patient can attach images for the doctor (e.g. rash, swelling, wound). Use whenever a visual would help the doctor.',
+    parameters: {
+      type: 'object',
+      properties: {
+        prompt: {
+          type: 'string',
+          description: 'Friendly instruction shown above the upload area, e.g. "Tap to add a photo of the rash on your forearm."',
+        },
+        maxPhotos: { type: 'number' },
+      },
+    },
+  },
+  {
     name: 'assess_triage',
     description:
-      'Produce a triage assessment summarizing severity and care recommendation.',
+      'Produce a triage assessment summarizing severity and care recommendation. Call this after you have enough information about symptoms and severity.',
     parameters: {
       type: 'object',
       properties: {
         urgencyLabel: { type: 'string' },
-        sevLevel: { type: 'number' },
+        sevLevel: { type: 'number', description: '1 (minor) through 5 (emergency)' },
         assessment: { type: 'string' },
         recommendation: { type: 'string', enum: ['home', 'clinic', 'er'] },
         clinicReason: { type: 'string' },
@@ -107,127 +128,120 @@ const TOOL_DECLARATIONS = [
     },
   },
   {
-    name: 'book_appointment',
-    description: 'Surface clinics with available slots and confirm a booking.',
+    name: 'prepare_doctor_review',
+    description:
+      'Generate the final structured handoff packet for the treating clinician. Call this at the very end. Include everything the doctor needs to walk into the room ready.',
     parameters: {
       type: 'object',
       properties: {
-        selectedClinicId: { type: 'string' },
-        selectedTime: { type: 'string' },
-        clinics: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              id: { type: 'string' },
-              name: { type: 'string' },
-              distance: { type: 'string' },
-              waitMinutes: { type: 'number' },
-              specialty: { type: 'string' },
-              slots: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    time: { type: 'string' },
-                    label: { type: 'string' },
-                  },
-                  required: ['time'],
-                },
-              },
-            },
-            required: ['id', 'name', 'slots'],
-          },
-        },
-        heading: { type: 'string' },
-        body: { type: 'string' },
-        provider: { type: 'string' },
-        location: { type: 'string' },
-        time: { type: 'string' },
-        ctaLabel: { type: 'string' },
-        steps: { type: 'array', items: { type: 'string' } },
+        chiefComplaint: { type: 'string' },
+        historyOfPresentIllness: { type: 'string', description: 'Full HPI: onset, location, character, severity, timing, modifying factors, associated symptoms.' },
+        symptoms: { type: 'array', items: { type: 'string' } },
+        painLevel: { type: 'number' },
+        duration: { type: 'string' },
+        bodyArea: { type: 'string' },
+        urgency: { type: 'string' },
+        sevLevel: { type: 'number' },
+        recommendation: { type: 'string', enum: ['home', 'clinic', 'er'] },
+        assessment: { type: 'string' },
+        redFlags: { type: 'array', items: { type: 'string' } },
+        allergies: { type: 'string' },
+        medications: { type: 'string' },
       },
-      required: ['clinics'],
+      required: ['chiefComplaint'],
     },
   },
   {
     name: 'complete_intake',
     description:
-      'Finalize the intake. Call exactly once at the very end after booking is confirmed.',
+      'Persist the intake to the records system. Call exactly once after prepare_doctor_review.',
     parameters: {
       type: 'object',
       properties: {
         patientName: { type: 'string' },
         symptomsSummary: { type: 'string' },
         urgencyLabel: { type: 'string' },
-        appointmentTime: { type: 'string' },
-        provider: { type: 'string' },
+        bodyArea: { type: 'string' },
+        photoCount: { type: 'number' },
+        summary: { type: 'string' },
       },
     },
   },
 ];
 
-const SYSTEM_INSTRUCTION =
-  "You are an adaptive medical intake receptionist. Use tools to update the patient's canvas as you gather information. Always speak first to acknowledge what the user said, then call exactly one tool that advances the intake. Order: set_patient → mark_symptoms → assess_triage → book_appointment → complete_intake. Be warm and brief.";
+const SYSTEM_INSTRUCTION = `You are Aria, an adaptive medical/vet intake receptionist.
+
+Your job is to gather the information a doctor needs to walk into the exam room ready, and to render UI on the right-hand canvas as you go.
+
+CORE RULES
+- Speak first in 1–2 warm, brief sentences acknowledging what the patient said.
+- Then call exactly one tool that advances the intake. Never call zero tools when you have new information to record.
+- Generate UI proactively. The patient should always have something tangible to interact with on the canvas: identity, body map, symptom chips, photo upload, etc.
+- Never invent clinical findings. Only record what the patient told you.
+
+FLOW
+1. set_patient — as soon as you know who the visit is for (patient or narrator).
+2. mark_symptoms — as soon as the patient mentions ANY body part or pain. Pick the right body species & vocabulary. Pre-fill marked points and selected symptoms based on what they said. The patient can refine via tap on the canvas.
+3. request_photos — whenever a photo would help the doctor (rash, wound, swelling, deformity, animal injury, child symptoms a parent can show).
+4. Continue dialogue: pain scale, duration, what makes it better/worse, allergies, medications, prior history.
+5. assess_triage — once you have enough info for an initial severity call (1–5) and recommendation (home/clinic/er).
+6. prepare_doctor_review — final structured packet with chief complaint, full HPI, red flags, etc.
+7. complete_intake — save to records.
+
+TONE
+- Warm, calm, professional. No filler. Short sentences.
+- Don't lecture. Ask the next most useful question.
+- If the patient mentions anything alarming (chest pain, can't breathe, head injury, heavy bleeding, animal not breathing), set sevLevel >=4 and recommendation 'er'.`;
 
 // ─── Mocked deterministic fallback (no GEMINI_API_KEY) ─────────────────────────
 function mockAgent(userText: string, history: any[]): AgentResponse {
   const lower = userText.toLowerCase();
   const turns = (history ?? []).filter((h) => h.role === 'user').length;
 
-  // Step 1: identify
-  if (turns <= 1 && /(my|me|myself|hurt|i\s|ankle|head|stomach|back|knee)/.test(lower)) {
+  if (turns <= 1 && /(my|me|myself|hurt|i\s|ankle|head|stomach|back|knee|rash|cut)/.test(lower)) {
+    const name = extractName(userText) ?? 'Patient';
     return {
-      agentText: "Got it — sorry to hear that. Let me get you set up so I can help.",
+      agentText: `Got it ${name}. Let me get a quick read on what's going on so the doctor can hit the ground running.`,
       toolCalls: [
-        {
-          name: 'set_patient',
-          args: {
-            mode: 'self',
-            patient: { name: extractName(userText) ?? 'Patient', age: 28 },
-          },
-        },
+        { name: 'set_patient', args: { mode: 'self', patient: { name } } },
       ],
     };
   }
 
-  // Step 2: symptoms
-  if (turns <= 2) {
+  if (turns === 2) {
     const ankle = lower.includes('ankle');
     const stomach = lower.includes('stomach') || lower.includes('belly');
     const head = lower.includes('head');
+    const rash = lower.includes('rash') || lower.includes('skin');
 
     let species: string = 'human-adult';
     let vocabulary: string = 'human-extremity';
     let marked: Array<{ x: number; y: number; severity: number }> = [{ x: 50, y: 50, severity: 3 }];
-    let selected: string[] = ['Tenderness'];
+    let selected: string[] = [];
 
-    if (ankle) {
-      marked = [{ x: 62, y: 92, severity: 4 }];
-      selected = ['Swelling', 'Bruising'];
-    } else if (stomach) {
-      vocabulary = 'human-abdominal';
-      marked = [{ x: 50, y: 55, severity: 3 }];
-      selected = ['Cramping', 'Nausea'];
-    } else if (head) {
-      vocabulary = 'human-pediatric';
-      marked = [{ x: 50, y: 12, severity: 3 }];
-      selected = ['Sharp pain'];
-    }
+    if (ankle) { marked = [{ x: 62, y: 92, severity: 4 }]; selected = ['Swelling', 'Bruising']; }
+    else if (stomach) { vocabulary = 'human-abdominal'; marked = [{ x: 50, y: 55, severity: 3 }]; selected = ['Cramping']; }
+    else if (head) { vocabulary = 'human-pediatric'; marked = [{ x: 50, y: 12, severity: 3 }]; selected = ['Sharp pain']; }
+    else if (rash) { vocabulary = 'human-extremity'; selected = []; marked = []; }
 
     return {
-      agentText: "Thanks. Tap where it hurts and I'll capture the symptoms you mentioned.",
+      agentText: "Tap exactly where it's bothering you on the body map, then confirm the symptoms that match.",
       toolCalls: [
-        {
-          name: 'mark_symptoms',
-          args: { species, narrator: 'self', marked, vocabulary, selected },
-        },
+        { name: 'mark_symptoms', args: { species, narrator: 'self', marked, vocabulary, selected } },
       ],
     };
   }
 
-  // Step 3: triage
   if (turns === 3) {
+    return {
+      agentText: "If a photo would help the doctor see what you're describing, you can add one here.",
+      toolCalls: [
+        { name: 'request_photos', args: { prompt: 'Add a photo of the affected area (optional).' } },
+      ],
+    };
+  }
+
+  if (turns === 4) {
     return {
       agentText: "Based on what you've shared, I'd recommend being seen today.",
       toolCalls: [
@@ -236,8 +250,7 @@ function mockAgent(userText: string, history: any[]): AgentResponse {
           args: {
             urgencyLabel: 'Moderate — be seen today',
             sevLevel: 3,
-            assessment:
-              'Symptoms suggest in-person evaluation is the safest path. A clinic visit within 24 hours is recommended.',
+            assessment: 'Symptoms suggest in-person evaluation is the safest path. Clinic visit within 24 hours recommended.',
             recommendation: 'clinic',
             clinicReason: 'In-person exam recommended',
             homeReason: 'Not advised at this severity',
@@ -247,69 +260,37 @@ function mockAgent(userText: string, history: any[]): AgentResponse {
     };
   }
 
-  // Step 4: booking
-  if (turns === 4) {
+  if (turns === 5) {
     return {
-      agentText:
-        "I found same-day openings near you. Dr. Patel at 1:00 PM looks like the best fit.",
+      agentText: "Putting together a packet for the doctor now.",
       toolCalls: [
         {
-          name: 'book_appointment',
+          name: 'prepare_doctor_review',
           args: {
-            selectedClinicId: 'urgent-care-pdx',
-            selectedTime: '1:00 PM',
-            clinics: [
-              {
-                id: 'urgent-care-pdx',
-                name: 'Eastside Urgent Care',
-                distance: '0.8 mi',
-                waitMinutes: 15,
-                specialty: 'Orthopedic & Sports Injuries',
-                slots: [
-                  { time: '12:30 PM' },
-                  { time: '1:00 PM', label: 'Dr. Patel' },
-                  { time: '2:15 PM' },
-                ],
-              },
-              {
-                id: 'riverside-clinic',
-                name: 'Riverside Family Clinic',
-                distance: '1.4 mi',
-                waitMinutes: 35,
-                specialty: 'General Practice',
-                slots: [{ time: '1:30 PM' }, { time: '3:00 PM' }],
-              },
-            ],
-            heading: "You're booked. Here's what to bring.",
-            body: 'Dr. Patel at Eastside Urgent Care, today at 1:00 PM.',
-            provider: 'Dr. Patel — Eastside Urgent Care',
-            location: '0.8 mi from your location',
-            time: 'Today at 1:00 PM',
-            ctaLabel: 'Add to calendar',
-            steps: [
-              'Photo ID and insurance card',
-              'Wear loose-fitting pants or shorts',
-              'Arrive 10 min early to complete check-in',
-            ],
+            chiefComplaint: 'Pain at the affected area as described.',
+            historyOfPresentIllness: 'Onset recent. Patient reports symptoms have been ongoing.',
+            symptoms: ['Pain', 'Tenderness'],
+            urgency: 'Moderate — be seen today',
+            sevLevel: 3,
+            recommendation: 'clinic',
+            assessment: 'Initial AI triage recommends in-person clinic evaluation.',
+            redFlags: [],
           },
         },
       ],
     };
   }
 
-  // Step 5: complete
   return {
-    agentText:
-      "All set. I've saved your intake — see you at the clinic. Let me know if anything changes.",
+    agentText: "All set. Your packet is ready and saved — the doctor will see it before you walk in.",
     toolCalls: [
       {
         name: 'complete_intake',
         args: {
           patientName: 'Patient',
-          symptomsSummary: 'Reported symptoms captured during intake.',
+          symptomsSummary: 'See doctor review packet.',
           urgencyLabel: 'Moderate',
-          appointmentTime: 'Today at 1:00 PM',
-          provider: 'Dr. Patel — Eastside Urgent Care',
+          summary: 'Intake captured via Aria.',
         },
       },
     ],
@@ -378,11 +359,7 @@ async function runGemini(userText: string, history: any[]): Promise<AgentRespons
       }
 
       if (!agentText && typeof response?.text === 'function') {
-        try {
-          agentText = response.text();
-        } catch {
-          /* ignore */
-        }
+        try { agentText = response.text(); } catch { /* ignore */ }
       }
 
       return { agentText, toolCalls };
@@ -412,7 +389,6 @@ export async function POST(req: NextRequest) {
     result = mockAgent(userText, history);
   }
 
-  // After complete_intake, persist via Track C's CSV module if available.
   const completed = result.toolCalls.find((c) => c.name === 'complete_intake');
   if (completed) {
     try {

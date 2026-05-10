@@ -5,7 +5,15 @@
       "Bash(npm install *)",
       "Bash(npm run *)",
       "Bash(vercel whoami *)",
-      "Bash(curl *)"
+      "Bash(curl *)",
+      "Bash(git add *)",
+      "Bash(rm /Users/lordamdal/Developer/Hackathon/intake/.git/index.lock && git add .gitignore .env.example)",
+      "Bash(python3 -m json.tool)",
+      "mcp__Claude_Preview__preview_start",
+      "Bash(kill 12003)",
+      "Bash(git push *)",
+      "Bash(git fetch *)",
+      "Bash(kill 70197 70198)"
     ]
   }
 }

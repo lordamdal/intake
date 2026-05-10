@@ -13,6 +13,7 @@ import { NextStepsCard, type NextStepsCardProps } from './NextStepsCard';
 import { TriageResult, type TriageResultProps } from './TriageResult';
 import { AppointmentFinder, type AppointmentFinderProps } from './AppointmentFinder';
 import { QuickQuestions, type QuickQuestionsProps } from './QuickQuestions';
+import { DoctorReviewPacket, type DoctorReviewPacketProps } from './DoctorReviewPacket';
 
 interface OrganismRendererProps {
   component: string;
@@ -47,6 +48,8 @@ export function OrganismRenderer({ component, props }: OrganismRendererProps) {
       return <AppointmentFinder {...(props as unknown as AppointmentFinderProps)} />;
     case 'QuickQuestions':
       return <QuickQuestions {...(props as unknown as QuickQuestionsProps)} />;
+    case 'DoctorReviewPacket':
+      return <DoctorReviewPacket {...(props as unknown as DoctorReviewPacketProps)} />;
     default:
       return (
         <div className="p-4 rounded-xl border border-dashed border-[var(--color-line)] text-sm text-[var(--color-ink-muted)]">

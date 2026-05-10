@@ -2,9 +2,7 @@
 
 import { useRef, useEffect, useState, type KeyboardEvent } from 'react';
 import { IconMicrophone, IconSend } from '@tabler/icons-react';
-import type { AvatarMode, AvatarTone } from '@/components/molecules/Avatar';
 import { MessageBubble } from '@/components/molecules/MessageBubble';
-import { TavusFrame } from '@/components/molecules/TavusFrame';
 import { cn } from '@/lib/utils';
 
 export interface ChatMessage {
@@ -13,22 +11,16 @@ export interface ChatMessage {
 }
 
 interface ChatPaneProps {
-  avatarMode: AvatarMode;
-  avatarTone?: AvatarTone;
-  transcript: string;
   history: ChatMessage[];
   className?: string;
   onSendMessage?: (text: string) => void;
-  conversationUrl?: string | null;
+  busy?: boolean;
 }
 
-export function ChatPane({ avatarMode: _avatarMode, avatarTone: _avatarTone, transcript, history, className, onSendMessage, conversationUrl: _conversationUrl }: ChatPaneProps) {
-  void _conversationUrl;
+export function ChatPane({ history, className, onSendMessage, busy }: ChatPaneProps) {
   const [micActive, setMicActive] = useState(false);
   const [inputValue, setInputValue] = useState('');
   const historyRef = useRef<HTMLDivElement>(null);
-  void _avatarMode;
-  void _avatarTone;
 
   useEffect(() => {
     if (historyRef.current) {
@@ -55,23 +47,31 @@ export function ChatPane({ avatarMode: _avatarMode, avatarTone: _avatarTone, tra
   };
 
   return (
-    <div className={cn('flex flex-col h-full bg-[var(--color-surface)]', className)}>
-      {/* Tavus avatar / live receptionist */}
-      <TavusFrame transcript={transcript} />
-
-      {/* Chat history */}
+    <div className={cn('flex flex-col h-full bg-[var(--color-surface)] min-h-0', className)}>
       <div
         ref={historyRef}
-        className="flex-1 overflow-y-auto px-4 py-3 space-y-3"
+        className="flex-1 overflow-y-auto px-4 py-3 space-y-3 min-h-0"
         aria-live="polite"
         aria-label="Conversation history"
       >
-        {history.map((msg, i) => (
-          <MessageBubble key={i} role={msg.role} text={msg.text} />
-        ))}
+        {history.length === 0 ? (
+          <div className="h-full flex items-center justify-center text-center px-2">
+            <p className="text-xs text-[var(--color-ink-muted)] leading-relaxed">
+              Talk to the receptionist above, or type below if you prefer.
+            </p>
+          </div>
+        ) : (
+          history.map((msg, i) => <MessageBubble key={i} role={msg.role} text={msg.text} />)
+        )}
+        {busy && (
+          <div className="flex items-center gap-1 px-3 py-2">
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-ink-faint)] animate-pulse" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-ink-faint)] animate-pulse [animation-delay:120ms]" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-ink-faint)] animate-pulse [animation-delay:240ms]" />
+          </div>
+        )}
       </div>
 
-      {/* Input bar */}
       <div className="flex-shrink-0 border-t border-[var(--color-line)] px-3 py-3">
         <div className="flex items-center gap-2 bg-[var(--color-paper-tint)] rounded-xl px-3 py-2">
           <button

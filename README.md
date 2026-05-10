@@ -4,6 +4,9 @@ An adaptive medical & veterinary intake receptionist. A Tavus video avatar greet
 
 Built for a hackathon. Demo-first, deployable on Daytona.
 
+![Patient intake screen](docs/01-patient.png)
+![Symptom mapping with body map](docs/02-symptoms.png)
+
 ## How it works
 
 ```

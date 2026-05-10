@@ -5,6 +5,7 @@ import { IconSparkles } from '@tabler/icons-react';
 import { ProgressDots } from '@/components/molecules/ProgressDots';
 import { OrganismRenderer } from '@/components/organisms/OrganismRenderer';
 import type { CanvasState } from '@/lib/a2ui/types';
+import { TIER_META, type Tier } from '@/lib/a2ui/tiers';
 import { cn } from '@/lib/utils';
 
 interface CanvasPaneProps {
@@ -56,21 +57,45 @@ export function CanvasPane({ canvas, sceneKey, className }: CanvasPaneProps) {
               transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
               className="grid grid-cols-1 lg:grid-cols-2 gap-5 max-w-5xl mx-auto"
             >
-              {canvas.organisms.map((org, i) => (
-                <div
-                  key={i}
-                  className={cn(
-                    'rounded-2xl bg-[var(--color-surface)] border border-[var(--color-line)] p-5',
-                    (org.component === 'DoctorReviewPacket' ||
-                      org.component === 'TriageResult' ||
-                      org.component === 'IntakeSummary' ||
-                      org.component === 'AppointmentFinder') &&
-                      'lg:col-span-2',
-                  )}
-                >
-                  <OrganismRenderer component={org.component} props={org.props} />
-                </div>
-              ))}
+              {canvas.organisms.map((org, i) => {
+                const meta = TIER_META[org.tier as Tier];
+                return (
+                  <div
+                    key={i}
+                    className={cn(
+                      'relative rounded-2xl bg-[var(--color-surface)] border border-[var(--color-line)] p-5',
+                      (org.component === 'DoctorReviewPacket' ||
+                        org.component === 'TriageResult' ||
+                        org.component === 'IntakeSummary' ||
+                        org.component === 'AppointmentFinder') &&
+                        'lg:col-span-2',
+                    )}
+                  >
+                    {meta && (
+                      <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
+                        <span
+                          className="text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded"
+                          style={{
+                            backgroundColor: meta.color,
+                            color: 'var(--color-ink)',
+                            fontFamily: 'var(--font-mono)',
+                          }}
+                          title={`A2UI tier: ${meta.label}`}
+                        >
+                          {meta.label}
+                        </span>
+                        <span
+                          className="text-[9px] uppercase tracking-widest text-[var(--color-ink-faint)]"
+                          style={{ fontFamily: 'var(--font-mono)' }}
+                        >
+                          {org.component}
+                        </span>
+                      </div>
+                    )}
+                    <OrganismRenderer component={org.component} props={org.props} />
+                  </div>
+                );
+              })}
             </motion.div>
           </AnimatePresence>
         )}

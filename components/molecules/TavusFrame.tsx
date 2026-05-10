@@ -5,16 +5,19 @@ import { IconRefresh, IconVideo } from '@tabler/icons-react';
 import { Avatar } from '@/components/molecules/Avatar';
 import { Waveform } from '@/components/molecules/Waveform';
 import { LiveTranscript } from '@/components/molecules/LiveTranscript';
+import { TavusDailyCall } from '@/components/molecules/TavusDailyCall';
 import { cn } from '@/lib/utils';
 
 interface TavusFrameProps {
   transcript?: string;
+  onTranscribed?: (text: string) => void | Promise<void>;
+  onAvatarSpeech?: (text: string) => void;
   className?: string;
 }
 
 type Status = 'idle' | 'loading' | 'live' | 'mock' | 'error';
 
-export function TavusFrame({ transcript, className }: TavusFrameProps) {
+export function TavusFrame({ transcript, onTranscribed, onAvatarSpeech, className }: TavusFrameProps) {
   const [conversationUrl, setConversationUrl] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>('idle');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -87,22 +90,12 @@ export function TavusFrame({ transcript, className }: TavusFrameProps) {
       )}
     >
       {status === 'live' && conversationUrl && (
-        <>
-          <iframe
-            src={conversationUrl}
-            allow="camera; microphone; autoplay; display-capture; fullscreen"
-            className="absolute inset-0 w-full h-full border-0"
-            title="Live receptionist"
-          />
-          <button
-            type="button"
-            onClick={reconnect}
-            title="Restart conversation"
-            className="absolute top-2 right-2 z-10 w-8 h-8 rounded-full bg-black/50 text-white hover:bg-black/70 backdrop-blur flex items-center justify-center transition"
-          >
-            <IconRefresh size={14} />
-          </button>
-        </>
+        <TavusDailyCall
+          conversationUrl={conversationUrl}
+          onPatientSpeech={onTranscribed}
+          onAvatarSpeech={onAvatarSpeech}
+          onReconnect={reconnect}
+        />
       )}
 
       {status === 'idle' && (

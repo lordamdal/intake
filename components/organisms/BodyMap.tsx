@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Tier } from '@/lib/a2ui/tiers';
 import { BodyMapHumanAdult } from '@/lib/svg/bodymap-human-adult';
@@ -45,6 +45,18 @@ const SEV_COLORS: Record<number, string> = {
   5: 'var(--color-sev-5)',
 };
 
+function describeRegion(species: BodyMapSpecies, x: number, y: number): string {
+  // Coarse 3x3 grid → human-friendly region name.
+  const lateral = x < 35 ? 'right' : x > 65 ? 'left' : 'center';
+  const vertical =
+    y < 18 ? 'head'
+      : y < 38 ? 'upper torso / chest'
+      : y < 58 ? 'lower torso / abdomen'
+      : y < 78 ? (species.startsWith('human') ? 'pelvis / upper leg' : 'hindquarters')
+      : 'lower leg / foot';
+  return `${lateral} side, ${vertical}`;
+}
+
 const SPECIES_LABELS: Record<BodyMapSpecies, string> = {
   'human-adult': 'Adult',
   'human-child': 'Child',
@@ -85,6 +97,28 @@ export function BodyMap({ species, marked = [], onMark, morphing, narrator, pati
   const prefersReducedMotion = useReducedMotion();
   const containerRef = useRef<HTMLDivElement>(null);
   const addBodyMark = useDemoStore((s) => s.addBodyMark);
+  const sendUserMessage = useDemoStore((s) => s.sendUserMessage);
+  const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastFeedbackCount = useRef(marked.length);
+
+  // After a brief silence following body marks, notify the agent
+  // so it can ask follow-up questions about that location.
+  useEffect(() => {
+    if (!interactive) return;
+    if (marked.length === lastFeedbackCount.current) return;
+    if (feedbackTimer.current) clearTimeout(feedbackTimer.current);
+    feedbackTimer.current = setTimeout(() => {
+      const newest = marked[marked.length - 1];
+      if (newest) {
+        const region = describeRegion(species, newest.x, newest.y);
+        sendUserMessage(`I tapped on the body map: ${region}.`);
+      }
+      lastFeedbackCount.current = marked.length;
+    }, 1500);
+    return () => {
+      if (feedbackTimer.current) clearTimeout(feedbackTimer.current);
+    };
+  }, [marked, species, interactive, sendUserMessage]);
 
   const handleSurfaceClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!interactive && !onMark) return;

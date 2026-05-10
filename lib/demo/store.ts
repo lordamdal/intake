@@ -3,6 +3,8 @@
 import { create } from 'zustand';
 import { Tier } from '@/lib/a2ui/tiers';
 import type { CanvasState, ProtocolState, A2UIMessage, CanvasOrganism } from '@/lib/a2ui/types';
+import { readAGUIStream } from '@/lib/agui/decode';
+import { AGUIEventType, type AGUIEvent } from '@/lib/agui/types';
 
 export interface ChatMessage {
   role: 'agent' | 'user';
@@ -16,6 +18,12 @@ export interface BodyMark {
   note?: string;
 }
 
+export interface AGUITrace {
+  type: string;
+  timestamp: number;
+  summary: string;
+}
+
 interface IntakeStore {
   canvas: CanvasState;
   protocol: ProtocolState;
@@ -24,6 +32,8 @@ interface IntakeStore {
   conversationUrl: string | null;
   bodyMarks: BodyMark[];
   uploadedPhotos: string[];
+  busy: boolean;
+  agui: AGUITrace[];
   pushUserSay: (text: string) => void;
   pushAgentSay: (text: string) => void;
   setTranscript: (text: string) => void;
@@ -32,10 +42,43 @@ interface IntakeStore {
   addBodyMark: (mark: BodyMark) => void;
   addPhoto: (dataUrl: string) => void;
   removePhoto: (index: number) => void;
+  sendUserMessage: (text: string) => Promise<void>;
+  pushAGUI: (trace: AGUITrace) => void;
   reset: () => void;
 }
 
 const stamp = () => new Date().toISOString().slice(11, 19);
+
+function summarizeAGUI(evt: AGUIEvent): AGUITrace {
+  switch (evt.type) {
+    case AGUIEventType.RunStarted:
+      return { type: evt.type, timestamp: evt.timestamp, summary: `run ${evt.runId.slice(-6)}` };
+    case AGUIEventType.RunFinished:
+      return { type: evt.type, timestamp: evt.timestamp, summary: `run done` };
+    case AGUIEventType.RunError:
+      return { type: evt.type, timestamp: evt.timestamp, summary: evt.message };
+    case AGUIEventType.TextMessageStart:
+      return { type: evt.type, timestamp: evt.timestamp, summary: `${evt.role} message` };
+    case AGUIEventType.TextMessageContent:
+      return { type: evt.type, timestamp: evt.timestamp, summary: `${evt.delta.length} chars` };
+    case AGUIEventType.TextMessageEnd:
+      return { type: evt.type, timestamp: evt.timestamp, summary: 'end' };
+    case AGUIEventType.ToolCallStart:
+      return { type: evt.type, timestamp: evt.timestamp, summary: evt.toolCallName };
+    case AGUIEventType.ToolCallArgs:
+      return { type: evt.type, timestamp: evt.timestamp, summary: `${evt.delta.length} bytes` };
+    case AGUIEventType.ToolCallEnd:
+      return { type: evt.type, timestamp: evt.timestamp, summary: 'end' };
+    case AGUIEventType.ToolCallResult:
+      return { type: evt.type, timestamp: evt.timestamp, summary: 'side-effect ok' };
+    case AGUIEventType.StepStarted:
+      return { type: evt.type, timestamp: evt.timestamp, summary: evt.stepName };
+    case AGUIEventType.StepFinished:
+      return { type: evt.type, timestamp: evt.timestamp, summary: evt.stepName };
+    default:
+      return { type: evt.type, timestamp: evt.timestamp, summary: '' };
+  }
+}
 
 const WELCOME_MESSAGE: ChatMessage = {
   role: 'agent',
@@ -89,6 +132,8 @@ export const useDemoStore = create<IntakeStore>((set, get) => ({
   conversationUrl: null,
   bodyMarks: [],
   uploadedPhotos: [],
+  busy: false,
+  agui: [],
 
   pushUserSay: (text: string) => {
     set((s) => ({ history: [...s.history, { role: 'user', text }] }));
@@ -356,6 +401,104 @@ export const useDemoStore = create<IntakeStore>((set, get) => ({
     set({ canvas, protocol });
   },
 
+  pushAGUI: (trace) => {
+    set((s) => ({ agui: [...s.agui, trace].slice(-100) }));
+  },
+
+  sendUserMessage: async (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const state = get();
+    if (state.busy) return;
+    set({
+      history: [...state.history, { role: 'user', text: trimmed }],
+      busy: true,
+    });
+
+    const messageBuffers: Record<string, { role: string; text: string }> = {};
+    const toolBuffers: Record<string, { name: string; argsJson: string }> = {};
+
+    try {
+      const res = await fetch('/api/agent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+        body: JSON.stringify({ userText: trimmed, history: get().history }),
+      });
+
+      if (!res.ok || !res.body) {
+        set((s) => ({
+          history: [
+            ...s.history,
+            { role: 'agent', text: 'Sorry, I had trouble with that. Could you try again?' },
+          ],
+        }));
+        return;
+      }
+
+      for await (const evt of readAGUIStream(res)) {
+        get().pushAGUI(summarizeAGUI(evt));
+
+        switch (evt.type) {
+          case AGUIEventType.TextMessageStart: {
+            messageBuffers[evt.messageId] = { role: evt.role, text: '' };
+            break;
+          }
+          case AGUIEventType.TextMessageContent: {
+            const buf = messageBuffers[evt.messageId];
+            if (buf) buf.text += evt.delta;
+            // Live transcript reflects the streaming agent text.
+            set({ transcript: buf?.text ?? evt.delta });
+            break;
+          }
+          case AGUIEventType.TextMessageEnd: {
+            const buf = messageBuffers[evt.messageId];
+            if (buf && buf.text.trim()) {
+              const role = buf.role === 'user' ? 'user' : 'agent';
+              set((s) => ({
+                history: [...s.history, { role: role as ChatMessage['role'], text: buf.text }],
+              }));
+            }
+            delete messageBuffers[evt.messageId];
+            break;
+          }
+          case AGUIEventType.ToolCallStart: {
+            toolBuffers[evt.toolCallId] = { name: evt.toolCallName, argsJson: '' };
+            break;
+          }
+          case AGUIEventType.ToolCallArgs: {
+            const buf = toolBuffers[evt.toolCallId];
+            if (buf) buf.argsJson += evt.delta;
+            break;
+          }
+          case AGUIEventType.ToolCallEnd: {
+            const buf = toolBuffers[evt.toolCallId];
+            if (buf) {
+              let args: any = {};
+              try { args = buf.argsJson ? JSON.parse(buf.argsJson) : {}; } catch { args = {}; }
+              get().applyToolResult(buf.name, args);
+              delete toolBuffers[evt.toolCallId];
+            }
+            break;
+          }
+          case AGUIEventType.RunError: {
+            set((s) => ({
+              history: [...s.history, { role: 'agent', text: `Error: ${evt.message}` }],
+            }));
+            break;
+          }
+          default:
+            break;
+        }
+      }
+    } catch {
+      set((s) => ({
+        history: [...s.history, { role: 'agent', text: 'Network error. Please try again.' }],
+      }));
+    } finally {
+      set({ busy: false });
+    }
+  },
+
   reset: () => {
     set({
       canvas: emptyCanvas(),
@@ -365,6 +508,8 @@ export const useDemoStore = create<IntakeStore>((set, get) => ({
       conversationUrl: null,
       bodyMarks: [],
       uploadedPhotos: [],
+      busy: false,
+      agui: [],
     });
   },
 }));

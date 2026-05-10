@@ -42,6 +42,8 @@ export async function POST(req: Request) {
         conversational_context: context,
         properties: {
           enable_closed_captions: true,
+          enable_transcription: true,
+          enable_recording: false,
         },
       }),
     });

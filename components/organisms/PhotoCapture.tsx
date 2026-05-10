@@ -6,6 +6,8 @@ import { Tier } from '@/lib/a2ui/tiers';
 import { useDemoStore } from '@/lib/demo/store';
 import { cn } from '@/lib/utils';
 
+let __lastPhotoFeedback = 0;
+
 export const PHOTOCAPTURE_TIER = Tier.Controlled;
 
 export interface PhotoCaptureProps {
@@ -39,6 +41,7 @@ export function PhotoCapture({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const addPhoto = useDemoStore((s) => s.addPhoto);
   const removePhoto = useDemoStore((s) => s.removePhoto);
+  const sendUserMessage = useDemoStore((s) => s.sendUserMessage);
 
   const slots = Array.from({ length: maxPhotos });
   const remaining = maxPhotos - captured.length;
@@ -50,15 +53,26 @@ export function PhotoCapture({
 
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
+    let added = 0;
     for (const file of files.slice(0, remaining)) {
       try {
         const url = await readFileAsDataUrl(file);
         addPhoto(url);
+        added += 1;
       } catch {
         /* ignore unreadable files */
       }
     }
     if (fileInputRef.current) fileInputRef.current.value = '';
+    // Loop back into the agent so it knows photos arrived (debounced across mounts).
+    if (added > 0 && interactive) {
+      const now = Date.now();
+      if (now - __lastPhotoFeedback > 1500) {
+        __lastPhotoFeedback = now;
+        const noun = added === 1 ? 'photo' : 'photos';
+        sendUserMessage(`I just uploaded ${added} ${noun} from the canvas.`);
+      }
+    }
   };
 
   const handleRemove = (i: number) => {

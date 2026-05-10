@@ -1,36 +1,103 @@
 'use client';
 
+import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Chip } from '@/components/molecules/Chip';
 import { TIER_META, type Tier } from '@/lib/a2ui/tiers';
 import type { ProtocolState } from '@/lib/a2ui/types';
+import type { AGUITrace } from '@/lib/demo/store';
 import { cn } from '@/lib/utils';
 
 interface ProtocolPaneProps {
   protocol: ProtocolState;
+  agui?: AGUITrace[];
   className?: string;
 }
 
-export function ProtocolPane({ protocol, className }: ProtocolPaneProps) {
+type Tab = 'a2ui' | 'agui';
+
+export function ProtocolPane({ protocol, agui = [], className }: ProtocolPaneProps) {
+  const [tab, setTab] = useState<Tab>('a2ui');
   return (
     <div
       className={cn('flex flex-col h-full overflow-hidden', className)}
       style={{ backgroundColor: 'var(--color-ink)', color: 'var(--color-paper-tint)' }}
     >
-      {/* Header */}
       <div
-        className="flex-shrink-0 px-4 py-3 border-b"
+        className="flex-shrink-0 px-3 py-2 border-b flex items-center gap-2"
         style={{ borderColor: 'rgb(255 255 255 / 0.08)' }}
       >
-        <p
-          className="text-xs font-semibold uppercase tracking-widest"
-          style={{ color: 'var(--color-ink-faint)', fontFamily: 'var(--font-mono)' }}
+        <button
+          type="button"
+          onClick={() => setTab('a2ui')}
+          className={cn(
+            'text-[10px] font-semibold uppercase tracking-widest px-2 py-1 rounded transition-colors',
+            tab === 'a2ui' ? 'bg-white/10 text-white' : 'text-[var(--color-ink-faint)] hover:text-white',
+          )}
+          style={{ fontFamily: 'var(--font-mono)' }}
         >
-          A2UI Protocol Feed
-        </p>
+          A2UI
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('agui')}
+          className={cn(
+            'text-[10px] font-semibold uppercase tracking-widest px-2 py-1 rounded transition-colors',
+            tab === 'agui' ? 'bg-white/10 text-white' : 'text-[var(--color-ink-faint)] hover:text-white',
+          )}
+          style={{ fontFamily: 'var(--font-mono)' }}
+        >
+          AG-UI ({agui.length})
+        </button>
+        <span className="ml-auto text-[10px]" style={{ color: 'var(--color-ink-muted)', fontFamily: 'var(--font-mono)' }}>
+          live feed
+        </span>
       </div>
 
-      {/* Trigger banner */}
+      {tab === 'agui' && <AGUIFeed events={agui} />}
+      {tab === 'a2ui' && <A2UIFeed protocol={protocol} />}
+    </div>
+  );
+}
+
+function AGUIFeed({ events }: { events: AGUITrace[] }) {
+  return (
+    <div className="flex-1 overflow-y-auto p-3 space-y-1">
+      {events.length === 0 && (
+        <p className="text-[10px] italic" style={{ color: 'var(--color-ink-muted)' }}>
+          No AG-UI events yet. Send a message to start a run.
+        </p>
+      )}
+      {events.map((evt, i) => (
+        <div
+          key={`${evt.timestamp}-${i}`}
+          className="flex items-center gap-2 text-[10px] leading-tight px-2 py-1 rounded"
+          style={{ backgroundColor: 'rgb(255 255 255 / 0.03)', fontFamily: 'var(--font-mono)' }}
+        >
+          <span style={{ color: 'var(--color-ink-muted)' }}>
+            {new Date(evt.timestamp).toISOString().slice(14, 19)}
+          </span>
+          <span className="font-semibold" style={{ color: aguiColor(evt.type) }}>
+            {evt.type}
+          </span>
+          {evt.summary && <span style={{ color: 'var(--color-ink-faint)' }}>{evt.summary}</span>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function aguiColor(type: string): string {
+  if (type.startsWith('RUN_')) return 'var(--color-brand-soft)';
+  if (type.startsWith('TEXT_MESSAGE')) return 'var(--color-sev-2)';
+  if (type.startsWith('TOOL_CALL')) return 'var(--color-sev-3)';
+  if (type.startsWith('STEP')) return 'var(--color-sev-1)';
+  if (type === 'RUN_ERROR') return 'var(--color-sev-5)';
+  return 'var(--color-paper-tint)';
+}
+
+function A2UIFeed({ protocol }: { protocol: ProtocolState }) {
+  return (
+    <>
       <AnimatePresence>
         {protocol.banner && (
           <motion.div
@@ -116,6 +183,6 @@ export function ProtocolPane({ protocol, className }: ProtocolPaneProps) {
           ))}
         </AnimatePresence>
       </div>
-    </div>
+    </>
   );
 }
